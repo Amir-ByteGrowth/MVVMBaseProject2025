@@ -1,4 +1,4 @@
-package com.example.baseproject2025.core
+package com.example.baseproject2025.core.di
 
 import android.content.Context
 import androidx.datastore.core.DataStore

@@ -1,4 +1,4 @@
-package com.example.baseproject2025.core
+package com.example.baseproject2025.core.di
 
 import com.example.baseproject2025.BuildConfig
 import com.example.baseproject2025.constants.AppConstants
