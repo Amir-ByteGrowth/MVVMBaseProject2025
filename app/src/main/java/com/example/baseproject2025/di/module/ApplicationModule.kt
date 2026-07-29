@@ -27,40 +27,8 @@ import com.example.baseproject2025.BuildConfig
 @InstallIn(SingletonComponent ::class)
 class ApplicationModule {
 
-    @Provides
-    @Singleton
-    fun provideOkHttpClient()= if (BuildConfig.DEBUG) {
-        val loggingInterceptor = HttpLoggingInterceptor()
-        loggingInterceptor.setLevel(HttpLoggingInterceptor.Level.BODY)
-        OkHttpClient.Builder()
-            .addInterceptor(loggingInterceptor)
-            .build()
-    } else OkHttpClient
-        .Builder()
-        .build()
 
 
-    @Singleton
-    @Provides
-    fun provideRetrofit(gson: Gson,okHttpClient: OkHttpClient) : Retrofit = Retrofit.Builder()
-        .baseUrl(AppConstants.ApiConfiguration.BASE_URL)
-        .addConverterFactory(GsonConverterFactory.create(gson))
-        .client(okHttpClient)
-        .build()
-
-    @Provides
-    fun provideGson(): Gson = GsonBuilder().create()
-
-    @Provides
-    fun provideApiService(retrofit: Retrofit): ApiService = retrofit.create(ApiService::class.java)
-
-    @Singleton
-    @Provides
-    fun provideDatabase(@ApplicationContext appContext: Context) = AppDatabase.getDatabase(appContext)
-
-    @Singleton
-    @Provides
-    fun provideDao(db: AppDatabase) = db.appDao()
 
     @Singleton
     @Provides
