@@ -30,11 +30,11 @@ class ApplicationModule {
 
 
 
-    @Singleton
-    @Provides
-    fun provideRepository(apiService: ApiService,
-                          localDataSource: AppDao
-    ) =
-        MainRepository(apiService, localDataSource)
+//    @Singleton
+//    @Provides
+//    fun provideRepository(apiService: ApiService,
+//                          localDataSource: AppDao
+//    ) =
+//        MainRepository(apiService, localDataSource)
 
 }
