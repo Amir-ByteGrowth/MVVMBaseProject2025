@@ -4,7 +4,6 @@ import com.example.baseproject2025.BuildConfig
 import com.example.baseproject2025.constants.AppConstants
 import com.example.baseproject2025.core.session.AuthInterceptor
 import com.example.baseproject2025.core.session.TokenAuthenticator
-import com.example.baseproject2025.core.session.TokenStorage
 import com.example.baseproject2025.data.remote.ApiService
 import com.example.baseproject2025.data.remote.AuthApiService
 import com.google.gson.Gson
@@ -17,53 +16,105 @@ import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
+import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
 
+    private const val CONNECT_TIMEOUT = 30L
+    private const val READ_TIMEOUT = 30L
+    private const val WRITE_TIMEOUT = 30L
+    private const val CALL_TIMEOUT = 30L
+
+
+    // -------------------------------------------------------------------------
+    // Gson
+    // -------------------------------------------------------------------------
 
     @Provides
-    fun provideGson(): Gson = GsonBuilder().create()
+    @Singleton
+    fun provideGson(): Gson =
+        GsonBuilder().create()
 
-    // ------------------------------------------------------------------------
-    // Auth OkHttpClient
-    // Used ONLY for Login / Refresh / Logout APIs
-    // No Authenticator
-    // No AuthInterceptor
-    // ------------------------------------------------------------------------
+    // -------------------------------------------------------------------------
+    // Logging Interceptor
+    // -------------------------------------------------------------------------
 
+    @Provides
+    @Singleton
+    fun provideLoggingInterceptor(): HttpLoggingInterceptor =
+        HttpLoggingInterceptor().apply {
+            level = if (BuildConfig.DEBUG) {
+                HttpLoggingInterceptor.Level.BODY
+            } else {
+                HttpLoggingInterceptor.Level.NONE
+            }
+//            redactHeader("Authorization") for sensitive headers enable this
+//            redactHeader("Cookie") for sensitive session
+        }
 
+    // -------------------------------------------------------------------------
+    // Common OkHttp Builder
+    // -------------------------------------------------------------------------
+
+    private fun createBaseClient(
+        loggingInterceptor: HttpLoggingInterceptor
+    ): OkHttpClient.Builder {
+
+        return OkHttpClient.Builder()
+            .connectTimeout(CONNECT_TIMEOUT, TimeUnit.SECONDS)
+            .readTimeout(READ_TIMEOUT, TimeUnit.SECONDS)
+            .writeTimeout(WRITE_TIMEOUT, TimeUnit.SECONDS)
+            .callTimeout(CALL_TIMEOUT, TimeUnit.SECONDS)
+//            .retryOnConnectionFailure(true)
+            .addNetworkInterceptor(loggingInterceptor)
+    }
+
+    // -------------------------------------------------------------------------
+    // Auth OkHttp
+    // Used ONLY for Login / Refresh / Logout
+    // -------------------------------------------------------------------------
 
     @Provides
     @Singleton
     @AuthOkHttp
-    fun provideAuthOkHttpClient(): OkHttpClient {
+    fun provideAuthOkHttpClient(
+        loggingInterceptor: HttpLoggingInterceptor
+    ): OkHttpClient {
 
-        return OkHttpClient.Builder()
-            .apply {
-                if (BuildConfig.DEBUG) {
-                    addInterceptor(
-                        HttpLoggingInterceptor().apply {
-                            level = HttpLoggingInterceptor.Level.BODY
-                        }
-                    )
-                }
-            }
+        return createBaseClient(loggingInterceptor)
             .build()
     }
 
-    // ------------------------------------------------------------------------
-    // Auth Retrofit
-    // ------------------------------------------------------------------------
+    // -------------------------------------------------------------------------
+    // Main OkHttp
+    // Used for all authenticated APIs
+    // -------------------------------------------------------------------------
 
     @Provides
     @Singleton
-    @AuthRetrofit
-    fun provideAuthRetrofit(
+    @MainOkHttp
+    fun provideMainOkHttpClient(
+        authInterceptor: AuthInterceptor,
+        tokenAuthenticator: TokenAuthenticator,
+        loggingInterceptor: HttpLoggingInterceptor
+    ): OkHttpClient {
+
+        return createBaseClient(loggingInterceptor)
+            .addInterceptor(authInterceptor)
+            .authenticator(tokenAuthenticator)
+            .build()
+    }
+
+    // -------------------------------------------------------------------------
+    // Common Retrofit Builder
+    // -------------------------------------------------------------------------
+
+    private fun createRetrofit(
         gson: Gson,
-        @AuthOkHttp okHttpClient: OkHttpClient
+        okHttpClient: OkHttpClient
     ): Retrofit {
 
         return Retrofit.Builder()
@@ -73,9 +124,35 @@ object NetworkModule {
             .build()
     }
 
-    // ------------------------------------------------------------------------
-    // Auth API
-    // ------------------------------------------------------------------------
+    // -------------------------------------------------------------------------
+    // Auth Retrofit
+    // -------------------------------------------------------------------------
+
+    @Provides
+    @Singleton
+    @AuthRetrofit
+    fun provideAuthRetrofit(
+        gson: Gson,
+        @AuthOkHttp okHttpClient: OkHttpClient
+    ): Retrofit =
+        createRetrofit(gson, okHttpClient)
+
+    // -------------------------------------------------------------------------
+    // Main Retrofit
+    // -------------------------------------------------------------------------
+
+    @Provides
+    @Singleton
+    @MainRetrofit
+    fun provideMainRetrofit(
+        gson: Gson,
+        @MainOkHttp okHttpClient: OkHttpClient
+    ): Retrofit =
+        createRetrofit(gson, okHttpClient)
+
+    // -------------------------------------------------------------------------
+    // Services
+    // -------------------------------------------------------------------------
 
     @Provides
     @Singleton
@@ -84,76 +161,11 @@ object NetworkModule {
     ): AuthApiService =
         retrofit.create(AuthApiService::class.java)
 
-    // ------------------------------------------------------------------------
-    // Token Authenticator
-    // ------------------------------------------------------------------------
-
-    @Provides
-    @Singleton
-    fun provideTokenAuthenticator(
-        tokenStorage: TokenStorage,
-        authApiService: AuthApiService
-    ): TokenAuthenticator =
-        TokenAuthenticator(
-            tokenStorage,
-            authApiService
-        )
-
-    // ------------------------------------------------------------------------
-    // Main OkHttpClient
-    // Used for ALL authenticated APIs
-    // ------------------------------------------------------------------------
-
-    @Provides
-    @Singleton
-    @MainOkHttp
-    fun provideMainOkHttpClient(
-        authInterceptor: AuthInterceptor,
-        tokenAuthenticator: TokenAuthenticator
-    ): OkHttpClient {
-
-        return OkHttpClient.Builder()
-            .addInterceptor(authInterceptor)
-            .authenticator(tokenAuthenticator)
-            .apply {
-                if (BuildConfig.DEBUG) {
-                    addInterceptor(
-                        HttpLoggingInterceptor().apply {
-                            level = HttpLoggingInterceptor.Level.BODY
-                        }
-                    )
-                }
-            }
-            .build()
-    }
-
-    // ------------------------------------------------------------------------
-    // Main Retrofit
-    // ------------------------------------------------------------------------
-
-    @Provides
-    @Singleton
-    @MainRetrofit
-    fun provideMainRetrofit(
-        gson: Gson,
-        @MainOkHttp okHttpClient: OkHttpClient
-    ): Retrofit {
-
-        return Retrofit.Builder()
-            .baseUrl(AppConstants.ApiConfiguration.BASE_URL)
-            .client(okHttpClient)
-            .addConverterFactory(GsonConverterFactory.create(gson))
-            .build()
-    }
-
-    // ------------------------------------------------------------------------
-    // Main API
-    // ------------------------------------------------------------------------
-
     @Provides
     @Singleton
     fun provideApiService(
         @MainRetrofit retrofit: Retrofit
     ): ApiService =
         retrofit.create(ApiService::class.java)
+
 }

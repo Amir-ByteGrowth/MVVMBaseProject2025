@@ -15,7 +15,7 @@ import javax.inject.Singleton
 // TokenAuthenticator.kt — same core logic, one added guard replaces the second client entirely
 @Singleton
 class TokenAuthenticator @Inject constructor(
-    private val tokenStorage: TokenStorage,
+    private val tokenManager: TokenManager,
     private val authApiService: AuthApiService
 ) : Authenticator {
     private val refreshMutex = Mutex()
@@ -27,25 +27,25 @@ class TokenAuthenticator @Inject constructor(
         return runBlocking {
             refreshMutex.withLock {
                 val failedToken = response.request.header("Authorization")?.removePrefix("Bearer ")
-                val currentToken = tokenStorage.getAccessToken()
+                val currentToken = tokenManager.getAccessToken()
                 if (currentToken != null && currentToken != failedToken) {
                     return@withLock response.request.newBuilder()
                         .header("Authorization", "Bearer $currentToken").build()
                 }
 
-                val refreshToken = tokenStorage.getRefreshToken()
+                val refreshToken = tokenManager.getRefreshToken()
                 if (refreshToken == null) {
-                    tokenStorage.clearTokens()
+                    tokenManager.clearTokens()
                     return@withLock null
                 }
 
                 try {
                     val result = authApiService.refreshToken(RefreshTokenRequest(refreshToken))
-                    tokenStorage.saveTokens(result.accessToken, result.refreshToken)
+                    tokenManager.saveTokens(result.accessToken, result.refreshToken)
                     response.request.newBuilder()
                         .header("Authorization", "Bearer ${result.accessToken}").build()
                 } catch (e: Exception) {
-                    tokenStorage.clearTokens()
+                    tokenManager.clearTokens()
                     null
                 }
             }

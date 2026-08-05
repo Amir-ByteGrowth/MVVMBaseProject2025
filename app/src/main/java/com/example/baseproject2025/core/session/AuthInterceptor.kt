@@ -7,13 +7,13 @@ import javax.inject.Inject
 
 // AuthInterceptor.kt — unchanged, already minimal
 class AuthInterceptor @Inject constructor(
-    private val tokenStorage: TokenStorage
+    private val tokenManager: TokenManager
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val original = chain.request()
         if (original.url.encodedPath.contains("auth/")) return chain.proceed(original)
 
-        val token = runBlocking { tokenStorage.getAccessToken() }
+        val token = tokenManager.getAccessToken()
         val request = token?.let {
             original.newBuilder().header("Authorization", "Bearer $it").build()
         } ?: original
